@@ -7,6 +7,7 @@ import os
 import time
 
 from fea_job.main import run_job
+from service.jobs import status
 from service.store import make_store
 
 
@@ -16,8 +17,8 @@ def main():
     print("worker polling", os.environ.get("STORE_URL"), flush=True)
     while True:
         for key in store.list_keys("jobs/"):
-            if key.endswith("/status.json") and (store.get_json(key) or {}).get("status") == "queued":
-                job_id = key.split("/")[1]
+            job_id = key.split("/")[1]
+            if key.endswith("/spec.json") and status(store, job_id)["status"] == "queued":
                 print("running", job_id, flush=True)
                 print(run_job(job_id, store), flush=True)
         time.sleep(float(os.environ.get("POLL_SECONDS", "2")))

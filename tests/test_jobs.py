@@ -38,7 +38,8 @@ def test_job_runner_writes_status_result_and_dataset(tmp_path, monkeypatch, ok):
     monkeypatch.setattr(doe, "run_one", fake_run_one(ok))
     store = LocalStore(tmp_path)
     jid = jobs.submit(store, jobs.NoLauncher(), PARAMS, "test")
-    run_job(jid, store)
+    assert jobs.get(store, jobs.NoLauncher(), jid)["status"] == "queued"
+    run_job(jid, store, params=PARAMS)
     j = jobs.get(store, jobs.NoLauncher(), jid)
     if ok:
         assert j["status"] == "succeeded" and j["result"]["f1"] == 80.0
@@ -51,7 +52,7 @@ def test_job_runner_writes_status_result_and_dataset(tmp_path, monkeypatch, ok):
 
 def test_execution_failure_is_reported(tmp_path):
     class Dead(jobs.NoLauncher):
-        def launch(self, job_id):
+        def launch(self, job_id, params):
             return {"execution": "x"}
 
         def execution_state(self, info):
@@ -75,3 +76,25 @@ def test_high_score_design_is_sent_to_fea(client):
     r = client.post("/predict", json=dict(t_b=16.0, t_w=12.0, r_f=12.0, L_g=0.0, t_g=5.0, d_h=0.0,
                                           fea="never")).json()
     assert r["status"] == "low_confidence" and r["fea_job"] is None
+
+
+def test_job_writes_only_new_objects(tmp_path, monkeypatch):
+    """The FEA job's service account can only create objects: the job must never overwrite one."""
+    import doe
+    from fea_job.main import run_job
+    monkeypatch.setattr(doe, "run_one", fake_run_one(True))
+
+    class CreateOnly(LocalStore):
+        def put_json(self, key, obj):
+            assert not (self.root / key).exists(), f"overwrite of {key}"
+            super().put_json(key, obj)
+
+        def put_file(self, key, path):
+            assert not (self.root / key).exists(), f"overwrite of {key}"
+            super().put_file(key, path)
+
+        def get_json(self, key):
+            raise AssertionError("the job must not read from the store")
+    jid = jobs.submit(LocalStore(tmp_path), jobs.NoLauncher(), PARAMS, "test")
+    run_job(jid, CreateOnly(tmp_path), params=PARAMS)
+    assert jobs.get(LocalStore(tmp_path), jobs.NoLauncher(), jid)["status"] == "succeeded"

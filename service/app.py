@@ -110,6 +110,14 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="FEA surrogate service", version="0.1.0", lifespan=lifespan)
 
 
+@app.middleware("http")
+async def version_header(request, call_next):
+    """Every response, errors included, says which model and build answered (canary analysis)."""
+    response = await call_next(request)
+    response.headers["x-model-version"] = MODEL_VERSION
+    return response
+
+
 @app.get("/healthz")
 def healthz():
     return {"ok": True, "model_version": MODEL_VERSION, "startup_s": STATE.get("startup_s")}

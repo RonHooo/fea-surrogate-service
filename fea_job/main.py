@@ -11,6 +11,7 @@ the training data (gnn-fea-surrogate data/raw) and could be added to it later.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import platform
 import shutil
@@ -41,34 +42,36 @@ def ccx_version() -> str:
         return f"unknown ({type(e).__name__})"
 
 
-def run_job(job_id: str, store) -> dict:
+def run_job(job_id: str, store, params: dict | None = None) -> dict:
+    """Writes only new objects (started, result, dataset copy, finished); reads nothing when the
+    parameters are given (Cloud Run passes them as JOB_PARAMS)."""
     import doe
-    spec = store.get_json(f"jobs/{job_id}/spec.json")
-    if spec is None:
-        raise SystemExit(f"no spec for job {job_id}")
+    if params is None:
+        spec = store.get_json(f"jobs/{job_id}/spec.json")
+        if spec is None:
+            raise SystemExit(f"no spec for job {job_id}")
+        params = spec["params"]
     started = now()
-    store.put_json(f"jobs/{job_id}/status.json", dict(status="running", created_at=spec["created_at"],
-                                                      started_at=started))
+    store.put_json(f"jobs/{job_id}/started.json", dict(started_at=started,
+                                                       execution=os.environ.get("CLOUD_RUN_EXECUTION")))
     tmp = Path(tempfile.mkdtemp(prefix="fea_job_"))
     try:
         t0 = time.perf_counter()
-        row = doe.run_one(dict(id=0, split="fea", params=spec["params"], npz_dir=str(tmp)))
+        row = doe.run_one(dict(id=0, split="fea", params=params, npz_dir=str(tmp)))
         wall = time.perf_counter() - t0
         env = dict(ccx=ccx_version(), machine=platform.machine(), cpus=os.cpu_count(),
                    omp_threads=os.environ.get("OMP_NUM_THREADS"))
         if row["status"] != "ok":
-            status = dict(status="failed", error=row["status"], created_at=spec["created_at"],
-                          started_at=started, finished_at=now(), wall_s=wall)
-            store.put_json(f"jobs/{job_id}/status.json", status)
+            status = dict(status="failed", error=row["status"], finished_at=now(), wall_s=wall)
+            store.put_json(f"jobs/{job_id}/finished.json", status)
             return status
         result = {k: row[k] for k in RESULT_KEYS if k in row}
-        result.update(params=spec["params"], wall_s=wall, environment=env)
+        result.update(params=params, wall_s=wall, environment=env)
         store.put_file(f"dataset/{job_id}.npz", tmp / "fea_0000.npz")
         store.put_json(f"dataset/{job_id}.json", result)
         store.put_json(f"jobs/{job_id}/result.json", result)
-        status = dict(status="succeeded", created_at=spec["created_at"], started_at=started,
-                      finished_at=now(), wall_s=wall)
-        store.put_json(f"jobs/{job_id}/status.json", status)
+        status = dict(status="succeeded", finished_at=now(), wall_s=wall)
+        store.put_json(f"jobs/{job_id}/finished.json", status)
         return status
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -81,7 +84,8 @@ def main():
     if not args.job_id:
         raise SystemExit("job id missing (--job-id or JOB_ID)")
     os.environ.setdefault("OMP_NUM_THREADS", "1")
-    status = run_job(args.job_id, make_store())
+    params = json.loads(os.environ["JOB_PARAMS"]) if os.environ.get("JOB_PARAMS") else None
+    status = run_job(args.job_id, make_store(), params)
     print(status, flush=True)
     if status["status"] != "succeeded":
         sys.exit(1)
