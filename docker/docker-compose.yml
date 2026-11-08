@@ -1,0 +1,36 @@
+# Local stand-in for the cloud: the API container plus an FEA worker that polls the shared store
+# (on GCP the API starts a Cloud Run Job instead). Both images are linux/amd64, the Cloud Run platform;
+# on an arm64 Mac they run under emulation.
+#   docker compose -f docker/docker-compose.yml up -d --build
+name: fea-surrogate
+services:
+  api:
+    image: fea-api:amd64
+    platform: linux/amd64
+    build:
+      context: ..
+      dockerfile: docker/api.Dockerfile
+      target: api
+      additional_contexts:
+        gnn: ../../gnn-fea-surrogate
+        bracket: ../../bracket-fea
+    ports: ["8080:8080"]
+    environment:
+      STORE_URL: /store
+      JOB_LAUNCHER: none
+      OTEL_EXPORTER: none
+    volumes: [store:/store]
+  fea-worker:
+    image: fea-job:amd64
+    platform: linux/amd64
+    build:
+      context: ..
+      dockerfile: docker/fea.Dockerfile
+      additional_contexts:
+        bracket: ../../bracket-fea
+    command: ["python", "-m", "fea_job.worker"]
+    environment:
+      STORE_URL: /store
+    volumes: [store:/store]
+volumes:
+  store: {}

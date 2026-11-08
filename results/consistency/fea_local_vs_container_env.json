@@ -1,0 +1,28 @@
+{
+ "environment": {
+  "local": {
+   "ccx": "This is Version 2.23",
+   "machine": "arm64",
+   "cpus": 8,
+   "omp_threads": "1"
+  },
+  "container": {
+   "ccx": "This is Version 2.20",
+   "machine": "x86_64",
+   "cpus": 8,
+   "omp_threads": "1"
+  }
+ },
+ "wall_s": {
+  "local": {
+   "doe_0148": 35.933714957966004,
+   "doe_0157": 18.08342800004175,
+   "shift_0000": 42.22453420900274
+  },
+  "container": {
+   "doe_0148": 61.736650914000165,
+   "doe_0157": 30.297127070999977,
+   "shift_0000": 74.92420667900001
+  }
+ }
+}
