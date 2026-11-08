@@ -1,0 +1,13 @@
+{
+  "score": "S2",
+  "threshold": 4.019554615020752,
+  "rule": "route to FEA when S2 > threshold; threshold = 10 % of val designs above it",
+  "large_error": 0.15,
+  "chosen_on": "val + OOD (AUROC), threshold on val only",
+  "thresholds_all_scores": {
+    "S1": 1.4882438474660573,
+    "S2": 4.019554615020752,
+    "S3": 0.05370283126831055,
+    "S4": 0.0025539238599552815
+  }
+}
