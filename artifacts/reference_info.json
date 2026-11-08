@@ -1,0 +1,15 @@
+{
+  "n_train": 280,
+  "emb_shape": [
+    3,
+    280,
+    384
+  ],
+  "emb_seconds_cpu": 22.08630870800698,
+  "gp_kernel": "53.8**2 * Matern(length_scale=[8.91, 10.2, 111, 19.6, 136, 239, 46.7, 841], nu=2.5) + WhiteKernel(noise_level=1e-05)",
+  "runs": [
+    "transformer_s0",
+    "transformer_s1",
+    "transformer_s2"
+  ]
+}
